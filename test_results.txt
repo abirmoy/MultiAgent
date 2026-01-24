@@ -1,0 +1,182 @@
+EnChemRE Evaluation Results
+================================================================================
+
+
+Sample 10001:
+Text: the advantageous effects of the present invention are as follows: (1) in the present invention, bicarbonate ions are used to replace chloride ions and...
+Entities: bicarbonate → lithium carbonate
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10002:
+Text: the beneficial effects of the present invention are: (1) in the present invention, bicarbonate ions are used to displace chloride ions and sulfate ion...
+Entities: lithium ion → lithium carbonate
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10003:
+Text: the advantageous effects of the present invention are as follows: (1) in the present invention, bicarbonate ions are used to replace chloride ions and...
+Entities: bicarbonate → chloride ion
+Predicted: 共同组成物
+Actual: 反应与转化 (置换反应)
+Correct: False
+------------------------------------------------------------
+
+Sample 10004:
+Text: the beneficial effects of the present invention are: (1) in the present invention, bicarbonate ions are used to displace chloride ions and sulfate ion...
+Entities: bicarbonate → sulfate ion
+Predicted: 其他
+Actual: 反应与转化 (置换反应)
+Correct: False
+------------------------------------------------------------
+
+Sample 10005:
+Text: the beneficial effects of the present invention are as follows: (1) in the present invention, bicarbonate ions are used to replace chloride ions and s...
+Entities: lithium ion → bicarbonate
+Predicted: 反应与转化
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10006:
+Text: the beneficial effects of the present invention are as follows: (1) in the present invention, bicarbonate ions are used to replace chloride ions and s...
+Entities: chloride ion → sulfate ion
+Predicted: 其他
+Actual: 共同组成物 (共同组成物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10007:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added into a round-bottom flask, followed by the addition of pyridine. the molar ratio of (2s,3s)-1,1,4...
+Entities: (2s,3s)-1,1,4,4-tetraphenylbutanetetrol → pyridine
+Predicted: 反应与转化
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10008:
+Text: 2) add (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol into a round-bottom flask, then add pyridine into the flask. the molar ratio of (2s,3s)-1,1,4,4-tetr...
+Entities: pyridine → phosphoryl chloride
+Predicted: 反应与转化
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10009:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added into a round-bottom flask, followed by the addition of pyridine. the molar ratio of (2s,3s)-1,1,4...
+Entities: hydrochloric acid → pyridine
+Predicted: 其他
+Actual: 反应与转化 (调节作用（酸碱调节剂等）)
+Correct: False
+------------------------------------------------------------
+
+Sample 10010:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar ratio o...
+Entities: (2s,3s)-1,1,4,4-tetraphenylbutanetetrol → pyridine
+Predicted: 其他
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10011:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar rati...
+Entities: pyridine → (1s,6s)-5,5,10,10-tetraphenylbicyclo[4.4.0]-3,8-diphosphine
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10012:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar ratio o...
+Entities: (2r,3r)-1,1,4,4-tetraphenylbutanetetrol → phosphorus oxychloride
+Predicted: 反应与转化
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10013:
+Text: 2) add (2s,3s)-1,1,4,4-tetraphenylbutanetetrol into a round-bottom flask, then add pyridine into the round-bottom flask. the molar ratio of (2s,3s)-1,...
+Entities: hydrochloric acid → (2r,3r)-1,1,4,4-tetraphenylbutanetetrol
+Predicted: 反应与转化
+Actual: 反应与转化 (调节作用（酸碱调节剂等）)
+Correct: True
+------------------------------------------------------------
+
+Sample 10015:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar rati...
+Entities: (2r,3r)-1,1,4,4-tetraphenylbutane-1,4-diol → (1s,6s)-5,5,10,10-tetraphenylbicyclo[4.4.0]-3,8-diphosphonic acid
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10016:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar rati...
+Entities: hydrochloric acid → phosphorus oxychloride
+Predicted: 反应与转化
+Actual: 反应与转化 (调节作用（酸碱调节剂等）)
+Correct: True
+------------------------------------------------------------
+
+Sample 10017:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar ratio o...
+Entities: phosphoryl chloride → (2s,3s)-1,1,4,4-tetraphenylbutanetetrol
+Predicted: 反应与转化
+Actual: 共同组成物 (共同反应物)
+Correct: False
+------------------------------------------------------------
+
+Sample 10018:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol was added into a round-bottom flask, followed by the addition of pyridine into the flask. the molar rati...
+Entities: phosphorus oxychloride → (1s,6s)-5,5,10,10-tetraphenyldibicyclo[4.4.0]-3,8-bisphosphonic acid
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10019:
+Text: 2) add (2s,3s)-1,1,4,4-tetraphenylbutanetetrol into a round-bottom flask, then add pyridine into the round-bottom flask, wherein the molar ratio of (2...
+Entities: (2s,3s)-1,1,4,4-tetraphenylbutanetetrol → hydrochloric acid
+Predicted: 反应与转化
+Actual: 反应与转化 (调节作用（酸碱调节剂等）)
+Correct: True
+------------------------------------------------------------
+
+Sample 10020:
+Text: 2) (2s,3s)-1,1,4,4-tetraphenylbutanetetrol was added to a round-bottom flask, followed by the addition of pyridine into the flask. the molar ratio of ...
+Entities: pyridine → (1s,6s)-5,5,10,10-tetraphenyldibicyclo[4.4.0]-3,8-diphosphane
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+Sample 10021:
+Text: 2) add (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol into a round-bottom flask, then add pyridine into the round-bottom flask, wherein the molar ratio of...
+Entities: (2s,3s)-1,1,4,4-tetraphenylbutane-1,4-diol → (1s,6s)-5,5,10,10-tetraphenylbicyclo[4.4.0]-3,8-diphosphonic acid
+Predicted: 反应与转化
+Actual: 反应与转化 (反应生成)
+Correct: True
+------------------------------------------------------------
+
+
+================================================================================
+PERFORMANCE METRICS
+================================================================================
+
+Overall (Micro-averaged):
+  Precision: 0.5000
+  Recall:    0.5000
+  F1-score:  0.5000
+  Support:   20 samples
+
+Per-relation metrics:
+--------------------------------------------------------------------------------
+Relation             Precision    Recall       F1           Support   
+--------------------------------------------------------------------------------
+共同组成物                0.0000       0.0000       0.0000       7         
+其他                   0.0000       0.0000       0.0000       0         
+反应与转化                0.6667       0.7692       0.7143       13        
