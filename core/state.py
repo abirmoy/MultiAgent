@@ -1,5 +1,5 @@
-from typing import Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Dict, List, Optional, Any
+from pydantic import BaseModel, Field, ConfigDict
 from plans.base_plan import ExecutionPlan
 
 
@@ -26,6 +26,12 @@ class AgentState(BaseModel):
     reasoning_steps: List[str] = Field(default_factory=list)
     processing_time: Dict[str, float] = Field(default_factory=dict)
     plan_execution_log: List[str] = Field(default_factory=list)
+    
+    # Add agent results field
+    agent_results: Dict[str, Any] = Field(default_factory=dict)
+    
+    # Allow extra attributes
+    model_config = ConfigDict(extra='allow')
 
 
 class StateManager:

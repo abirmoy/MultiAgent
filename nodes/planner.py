@@ -6,7 +6,8 @@ from typing import Dict, Any
 from nodes.base_node import BaseNode
 from core.state import AgentState
 from plans.base_plan import ExecutionPlan, PlanNode, NodeType, PlanTemplate
-from models.prompt import plan_prompt
+# from models.prompt import plan_prompt
+from models.prompt_selector import plan_prompt
 from utils.text_processor import TextProcessor
 
 
