@@ -4,6 +4,7 @@ from core.workflow import WorkflowBuilder
 from models.llm_client import LLMClient
 from plans.plan_executor import PlanExecutor
 from typing import Optional
+from config.relations import rl
 
 
 class ChemicalRelationAgent:
@@ -74,9 +75,23 @@ class ChemicalRelationAgent:
         if current_mode and self.multi_agent_available:
             print(f"[Agent] Using multi-agent system")
             final_state = self.orchestrator.process(initial_state)
+            
+            # Extract labelId if available from validator
+            if hasattr(final_state, 'agent_results') and 'validator' in final_state.agent_results:
+                validator_result = final_state.agent_results['validator']
+                if 'labelId' in validator_result:
+                    final_state.label_id = validator_result['labelId']
+                    final_state.specific_relation = validator_result.get('final_relation', final_state.final_relation)
+                else:
+                    # Map final_relation to labelId
+                    final_state.label_id = rl.get_label_id(final_state.final_relation)
+                    final_state.specific_relation = final_state.final_relation
         else:
             print("[Agent] Using single agent system")
             final_state = self._process_single_agent(initial_state)
+            # For single agent, we only have top-level
+            final_state.label_id = -1  # Unknown
+            final_state.specific_relation = final_state.final_relation
         
         return final_state
     

@@ -1,3 +1,5 @@
+from typing import List
+
 CHEMICAL_RELATIONS = [
     "包含",
     "组成与结构",
@@ -63,21 +65,33 @@ levels = {
 class RelationLevel:
     def __init__(self) -> None:
         self.lookup = {}
-        self.rd = {}
+        self.rd = {}  # labelId -> specific relation
+        self.specific_to_id = {}  # specific relation -> labelId
+        
         with open("data/relations.txt", "r", encoding="utf-8") as f:
             for line in f:
                 arr = line.strip().split("=")
                 if len(arr) != 3:
                     continue
+                label_id = int(arr[0])
+                relation_name = arr[1]
                 level = arr[2].split(".")[0]
-                self.lookup[arr[1]] = levels[level]
-                self.rd[int(arr[0])] = arr[1]
+                
+                self.lookup[relation_name] = levels[level]
+                self.rd[label_id] = relation_name
+                self.specific_to_id[relation_name] = label_id
 
     def get_top(self, key: str) -> str:
         return self.lookup.get(key, "未知")
     
-    def get_relation(self, key: int) -> str:
-        return self.rd.get(key, "")
+    def get_relation(self, label_id: int) -> str:
+        return self.rd.get(label_id, "未知关系")
+    
+    def get_label_id(self, relation_name: str) -> int:
+        return self.specific_to_id.get(relation_name, -1)
+    
+    def get_all_label_ids(self) -> List[int]:
+        return list(self.rd.keys())
 
 
 rl = RelationLevel()
