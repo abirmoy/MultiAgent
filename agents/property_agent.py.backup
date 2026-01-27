@@ -1,0 +1,33 @@
+# agents/property_agent.py
+from .base_agent import BaseAgent
+
+class PropertyAgent(BaseAgent):
+    def __init__(self, llm_client):
+        super().__init__(llm_client, "property_agent")
+    
+    def execute(self, state: AgentState) -> Dict[str, Any]:
+        prompt = f"""
+        Analyze the chemical properties of these entities in the given context:
+        
+        Text: {state.input_text}
+        Entity 1: {state.entity1.entity}
+        Entity 2: {state.entity2.entity}
+        
+        For each entity, provide:
+        1. Chemical formula/structure
+        2. Physical properties (state, solubility, etc.)
+        3. Chemical properties (reactivity, functional groups, etc.)
+        4. Role in this specific context
+        
+        Output in JSON format:
+        {{
+            "entity1_properties": {{...}},
+            "entity2_properties": {{...}},
+            "property_comparison": "How their properties relate"
+        }}
+        """
+        
+        response = self.llm_client.generate_response(prompt)
+        # Parse JSON response
+        properties = json.loads(response)
+        return properties
