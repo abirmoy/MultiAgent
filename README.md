@@ -24,6 +24,18 @@ Agent 5: Relation Type Candidate Generator (51 relation types)
 Agent 6: Relation Type Validator
         ↓
 Final Prediction (with confidence score)
+
+Input Text → Orchestrator
+             ├── PropertyAgent (parallel)
+             ├── SyntacticAgent (parallel) 
+             ├── ContextAgent (parallel)
+             ├── MechanismAgent (parallel)
+             ↓
+             CandidateAgent (Uses ONLY TEXT, NOT other agents' outputs)
+             ↓  
+             ValidatorAgent (Consolidates ALL agents + candidates)
+             ↓
+Final Output
 ```
 
 ## Project Structure

@@ -128,7 +128,12 @@ class MultiAgentEvaluator:
             predicted_relation = result.final_relation or "未知关系"
             confidence = result.confidence or 0.0
             
-            print(f"[Sample {sample_id}] PREDICTED: {predicted_relation}")
+            # Get predicted labelId if available
+            predicted_label = getattr(result, 'label_id', -1)
+            
+            print(f"[Sample {sample_id}] PREDICTED (top): {predicted_relation}")
+            print(f"[Sample {sample_id}] PREDICTED (specific): {getattr(result, 'specific_relation', 'N/A')}")
+            print(f"[Sample {sample_id}] PREDICTED (labelId): {predicted_label}")
             print(f"[Sample {sample_id}] ACTUAL (top): {actual_relation}")
             print(f"[Sample {sample_id}] ACTUAL (specific): {specific_relation}")
             print(f"[Sample {sample_id}] Confidence: {confidence:.2f}")
@@ -151,8 +156,9 @@ class MultiAgentEvaluator:
                 'confidence': confidence,
                 'predicted_top': predicted_relation,
                 'actual_top': actual_relation,
-                'predicted_specific': predicted_relation,  # Assuming predicted is top-level
+                'predicted_specific': getattr(result, 'specific_relation', predicted_relation),
                 'actual_specific': specific_relation,
+                'predicted_labelId': predicted_label,
                 'correct_top': predicted_relation == actual_relation,
                 'text_preview': sample['text'][:100] + "..." if len(sample['text']) > 100 else sample['text'],
                 'entity1': sample['entity1'],
@@ -163,7 +169,7 @@ class MultiAgentEvaluator:
             print(f"[Sample {sample_id}] PROCESSING COMPLETE")
             print("="*60)
             
-            return predicted_relation, actual_relation, label_id, sample_metrics
+            return predicted_relation, actual_relation, label_id, predicted_label, sample_metrics
             
         except Exception as e:
             print(f"[Sample {sample_id}] ✗ ERROR: {str(e)}")
@@ -171,7 +177,7 @@ class MultiAgentEvaluator:
             error_trace = traceback.format_exc()
             print(error_trace)
             logging.error(f"Error processing sample {sample_id}: {str(e)}\n{error_trace}")
-            return "未知关系", "未知关系", -1, {
+            return "未知关系", "未知关系", -1, -1, {
                 'id': sample_id,
                 'error': str(e),
                 'processing_time': 0,
@@ -251,6 +257,7 @@ class MultiAgentEvaluator:
                 'fn': stats['fn']
             }
         
+        print(f"[DEBUG] Calculated top-level metrics for {len(metrics)} relations")
         return metrics
     
     def calculate_labelid_metrics(self) -> Dict:
@@ -293,6 +300,7 @@ class MultiAgentEvaluator:
                 'fn': stats['fn']
             }
         
+        print(f"[DEBUG] Calculated labelId metrics for {len(metrics)} labelIds")
         return metrics
     
     def evaluate_file(self, filepath: str, max_samples: int = None):
@@ -326,11 +334,7 @@ class MultiAgentEvaluator:
         for idx, sample in enumerate(data, 1):
             print(f"\n[File: {os.path.basename(filepath)}] Progress: {idx}/{total_samples} ({idx/total_samples*100:.1f}%)")
             
-            predicted_top, actual_top, label_id, sample_metrics = self.process_sample(sample)
-            
-            # For now, use predicted top-level as predicted label (simplification)
-            # In a more advanced system, you would get predicted specific relation
-            predicted_label = -1  # Unknown specific relation
+            predicted_top, actual_top, label_id, predicted_label, sample_metrics = self.process_sample(sample)
             
             # Update metrics if not an error case
             if predicted_top != "未知关系" and actual_top != "未知关系" and label_id != -1:
@@ -348,6 +352,31 @@ class MultiAgentEvaluator:
             if self.timings:
                 avg_time = sum(self.timings) / len(self.timings)
                 print(f"[Progress] Average time: {avg_time:.2f}s, Total: {sum(self.timings):.1f}s")
+        
+        print(f"\n{'='*80}")
+        print(f"FINISHED PROCESSING {len(self.results)} SAMPLES")
+        print(f"{'='*80}")
+        
+        # Calculate final metrics
+        print("\n[DEBUG] Calculating final metrics...")
+        try:
+            self.top_level_metrics = self.calculate_top_level_metrics()
+            print(f"[DEBUG] Top-level metrics calculated: {len(self.top_level_metrics)}")
+        except Exception as e:
+            print(f"[DEBUG] ✗ Failed to calculate top-level metrics: {e}")
+            self.top_level_metrics = {}
+        
+        try:
+            self.labelid_metrics = self.calculate_labelid_metrics()
+            print(f"[DEBUG] LabelId metrics calculated: {len(self.labelid_metrics)}")
+        except Exception as e:
+            print(f"[DEBUG] ✗ Failed to calculate labelId metrics: {e}")
+            self.labelid_metrics = {}
+        
+        # Generate reports
+        print(f"\n[DEBUG] Calling _generate_reports({len(self.results)})...")
+        self._generate_reports(len(self.results))
+        print(f"[DEBUG] Report generation completed")
     
     def evaluate_directory(self, directory_path: str, max_samples_per_file: int = None, 
                           total_max_samples: int = None):
@@ -401,10 +430,7 @@ class MultiAgentEvaluator:
                     print(f"\n[File: {os.path.basename(filepath)}] Sample {idx}/{len(data)} "
                           f"(Total processed: {total_processed+1})")
                     
-                    predicted_top, actual_top, label_id, sample_metrics = self.process_sample(sample)
-                    
-                    # For now, use predicted top-level as predicted label
-                    predicted_label = -1  # Unknown specific relation
+                    predicted_top, actual_top, label_id, predicted_label, sample_metrics = self.process_sample(sample)
                     
                     # Update metrics if not an error case
                     if predicted_top != "未知关系" and actual_top != "未知关系" and label_id != -1:
@@ -440,195 +466,276 @@ class MultiAgentEvaluator:
         print(f"Total samples processed: {total_processed}")
         
         # Calculate final metrics
-        print("\n[Evaluator] Calculating final metrics...")
-        self.top_level_metrics = self.calculate_top_level_metrics()
-        self.labelid_metrics = self.calculate_labelid_metrics()
+        print("\n[DEBUG] Calculating final metrics...")
+        try:
+            self.top_level_metrics = self.calculate_top_level_metrics()
+            print(f"[DEBUG] Top-level metrics calculated: {len(self.top_level_metrics)}")
+        except Exception as e:
+            print(f"[DEBUG] ✗ Failed to calculate top-level metrics: {e}")
+            self.top_level_metrics = {}
+        
+        try:
+            self.labelid_metrics = self.calculate_labelid_metrics()
+            print(f"[DEBUG] LabelId metrics calculated: {len(self.labelid_metrics)}")
+        except Exception as e:
+            print(f"[DEBUG] ✗ Failed to calculate labelId metrics: {e}")
+            self.labelid_metrics = {}
         
         # Generate reports
-        print("\n[Evaluator] Generating reports...")
+        print(f"\n[DEBUG] Calling _generate_reports({total_processed})...")
         self._generate_reports(total_processed)
+        print(f"[DEBUG] Report generation completed")
     
     def _generate_reports(self, total_samples: int):
         """Generate all output reports."""
+        print(f"\n[REPORT] Starting report generation for {total_samples} samples")
+        print(f"[REPORT] Mode: {self.mode}")
+        print(f"[REPORT] Results count: {len(self.results)}")
+        print(f"[REPORT] Has top_level_metrics: {hasattr(self, 'top_level_metrics')}")
+        print(f"[REPORT] Has labelid_metrics: {hasattr(self, 'labelid_metrics')}")
+        
+        # Debug: Check what data we have
+        print(f"\n[REPORT DEBUG] Data check:")
+        print(f"  Results length: {len(self.results)}")
+        if hasattr(self, 'top_level_metrics'):
+            print(f"  Top metrics keys: {list(self.top_level_metrics.keys())}")
+        if hasattr(self, 'labelid_metrics'):
+            print(f"  LabelId metrics keys: {list(self.labelid_metrics.keys())}")
+        
         # 1. Save detailed results as JSON
         output_file = f"{self.mode}_detailed_results.json"
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump({
+        print(f"\n[REPORT] Creating {output_file}...")
+        
+        try:
+            # Prepare data for JSON
+            report_data = {
                 'mode': self.mode,
                 'total_samples': total_samples,
                 'results': self.results,
-                'top_level_metrics': self.top_level_metrics,
-                'labelid_metrics': self.labelid_metrics,
+                'top_level_metrics': self.top_level_metrics if hasattr(self, 'top_level_metrics') else {},
+                'labelid_metrics': self.labelid_metrics if hasattr(self, 'labelid_metrics') else {},
                 'timings': {
                     'average': sum(self.timings) / len(self.timings) if self.timings else 0,
                     'total': sum(self.timings),
                     'per_sample': self.timings
                 },
                 'agent_timings': dict(self.agent_timings) if self.agent_timings else {}
-            }, f, indent=2, ensure_ascii=False)
-        print(f"✓ Saved detailed results to {output_file}")
+            }
+            
+            print(f"[REPORT] JSON data prepared, size: {len(str(report_data))} chars")
+            
+            # Write JSON file
+            with open(output_file, 'w', encoding='utf-8') as f:
+                json.dump(report_data, f, indent=2, ensure_ascii=False)
+            
+            print(f"[REPORT] ✓ Saved detailed results to {output_file}")
+            
+            # Verify file was created
+            if os.path.exists(output_file):
+                file_size = os.path.getsize(output_file)
+                print(f"[REPORT] ✓ File verified: {output_file} ({file_size} bytes)")
+            else:
+                print(f"[REPORT] ✗ File not created: {output_file}")
+                
+        except Exception as e:
+            print(f"[REPORT] ✗ Failed to save {output_file}: {e}")
+            print(f"[REPORT] Error traceback: {traceback.format_exc()}")
+            # Try minimal save
+            try:
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    f.write(f"{{\"error\": \"{str(e)}\", \"mode\": \"{self.mode}\"}}")
+                print(f"[REPORT] ✓ Saved error report to {output_file}")
+            except:
+                print(f"[REPORT] ✗ Could not save even error report")
         
         # 2. Generate human-readable summary
-        self._generate_summary_report(total_samples)
+        print(f"\n[REPORT] Creating summary report...")
+        try:
+            self._generate_summary_report(total_samples)
+        except Exception as e:
+            print(f"[REPORT] ✗ Failed to create summary: {e}")
         
         # 3. Generate labelId specific report
-        self._generate_labelid_report(total_samples)
+        print(f"\n[REPORT] Creating labelId report...")
+        try:
+            self._generate_labelid_report(total_samples)
+        except Exception as e:
+            print(f"[REPORT] ✗ Failed to create labelId report: {e}")
         
         # 4. Generate CSV for easy analysis
-        self._generate_csv_report()
+        print(f"\n[REPORT] Creating CSV report...")
+        try:
+            self._generate_csv_report()
+        except Exception as e:
+            print(f"[REPORT] ✗ Failed to create CSV report: {e}")
+        
+        print(f"\n[REPORT] Report generation finished")
     
     def _generate_summary_report(self, total_samples: int):
         """Generate a human-readable summary report."""
         output_file = f"{self.mode}_summary.txt"
-        with open(output_file, 'w', encoding='utf-8') as f:
-            f.write(f"{'='*80}\n")
-            f.write(f"{self.mode.upper()} SYSTEM EVALUATION REPORT\n")
-            f.write(f"{'='*80}\n\n")
-            
-            # Overall statistics
-            f.write("OVERALL STATISTICS\n")
-            f.write(f"{'-'*80}\n")
-            f.write(f"Total samples processed: {total_samples}\n")
-            
-            successful = len([r for r in self.results if 'error' not in r])
-            f.write(f"Successfully processed: {successful}\n")
-            
-            if self.timings:
-                avg_time = sum(self.timings) / len(self.timings)
-                f.write(f"Average processing time: {avg_time:.2f} seconds\n")
-                f.write(f"Total processing time: {sum(self.timings):.2f} seconds\n")
-            
-            # File distribution
-            f.write(f"\nFILE DISTRIBUTION:\n")
-            file_dist = {}
-            for result in self.results:
-                if 'error' not in result:
-                    file_name = result.get('source_file', 'unknown')
-                    file_dist[file_name] = file_dist.get(file_name, 0) + 1
-            
-            for file_name, count in sorted(file_dist.items()):
-                f.write(f"  {file_name}: {count} samples\n")
-            
-            # Overall metrics (micro-averaged) for TOP-LEVEL
-            total_tp = sum(stats['tp'] for stats in self.relation_stats.values())
-            total_fp = sum(stats['fp'] for stats in self.relation_stats.values())
-            total_fn = sum(stats['fn'] for stats in self.relation_stats.values())
-            
-            if total_tp + total_fp > 0:
-                micro_precision = total_tp / (total_tp + total_fp)
-            else:
-                micro_precision = 0.0
-                
-            if total_tp + total_fn > 0:
-                micro_recall = total_tp / (total_tp + total_fn)
-            else:
-                micro_recall = 0.0
-                
-            if micro_precision + micro_recall > 0:
-                micro_f1 = 2 * (micro_precision * micro_recall) / (micro_precision + micro_recall)
-            else:
-                micro_f1 = 0.0
-            
-            f.write(f"\nOVERALL METRICS (Micro-averaged - TOP LEVEL):\n")
-            f.write(f"Precision: {micro_precision:.4f}\n")
-            f.write(f"Recall:    {micro_recall:.4f}\n")
-            f.write(f"F1-Score:  {micro_f1:.4f}\n")
-            
-            # Per-relation metrics (TOP-LEVEL)
-            f.write(f"\n{'='*80}\n")
-            f.write("TOP-LEVEL RELATION METRICS\n")
-            f.write(f"{'='*80}\n")
-            f.write(f"{'Relation':<20} {'Precision':<12} {'Recall':<12} {'F1':<12} {'Support':<10}\n")
-            f.write(f"{'-'*80}\n")
-            
-            for relation, metric in sorted(self.top_level_metrics.items()):
-                f.write(f"{relation:<20} {metric['precision']:<12.4f} {metric['recall']:<12.4f} "
-                       f"{metric['f1']:<12.4f} {metric['support']:<10}\n")
+        print(f"[SUMMARY] Creating {output_file}...")
         
-        print(f"✓ Saved summary report to {output_file}")
+        try:
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(f"{'='*80}\n")
+                f.write(f"{self.mode.upper()} SYSTEM EVALUATION REPORT\n")
+                f.write(f"{'='*80}\n\n")
+                
+                # Overall statistics
+                f.write("OVERALL STATISTICS\n")
+                f.write(f"{'-'*80}\n")
+                f.write(f"Total samples processed: {total_samples}\n")
+                
+                successful = len([r for r in self.results if 'error' not in r])
+                f.write(f"Successfully processed: {successful}\n")
+                
+                if self.timings:
+                    avg_time = sum(self.timings) / len(self.timings)
+                    f.write(f"Average processing time: {avg_time:.2f} seconds\n")
+                    f.write(f"Total processing time: {sum(self.timings):.2f} seconds\n")
+                
+                # Overall metrics (micro-averaged) for TOP-LEVEL
+                total_tp = sum(stats['tp'] for stats in self.relation_stats.values())
+                total_fp = sum(stats['fp'] for stats in self.relation_stats.values())
+                total_fn = sum(stats['fn'] for stats in self.relation_stats.values())
+                
+                if total_tp + total_fp > 0:
+                    micro_precision = total_tp / (total_tp + total_fp)
+                else:
+                    micro_precision = 0.0
+                    
+                if total_tp + total_fn > 0:
+                    micro_recall = total_tp / (total_tp + total_fn)
+                else:
+                    micro_recall = 0.0
+                    
+                if micro_precision + micro_recall > 0:
+                    micro_f1 = 2 * (micro_precision * micro_recall) / (micro_precision + micro_recall)
+                else:
+                    micro_f1 = 0.0
+                
+                f.write(f"\nOVERALL METRICS (Micro-averaged - TOP LEVEL):\n")
+                f.write(f"Precision: {micro_precision:.4f}\n")
+                f.write(f"Recall:    {micro_recall:.4f}\n")
+                f.write(f"F1-Score:  {micro_f1:.4f}\n")
+                
+                # Per-relation metrics (TOP-LEVEL) if available
+                if hasattr(self, 'top_level_metrics') and self.top_level_metrics:
+                    f.write(f"\n{'='*80}\n")
+                    f.write("TOP-LEVEL RELATION METRICS\n")
+                    f.write(f"{'='*80}\n")
+                    f.write(f"{'Relation':<20} {'Precision':<12} {'Recall':<12} {'F1':<12} {'Support':<10}\n")
+                    f.write(f"{'-'*80}\n")
+                    
+                    for relation, metric in sorted(self.top_level_metrics.items()):
+                        f.write(f"{relation:<20} {metric['precision']:<12.4f} {metric['recall']:<12.4f} "
+                               f"{metric['f1']:<12.4f} {metric['support']:<10}\n")
+                else:
+                    f.write(f"\nNote: No top-level metrics available\n")
+            
+            print(f"[SUMMARY] ✓ Saved summary report to {output_file}")
+            
+        except Exception as e:
+            print(f"[SUMMARY] ✗ Failed to create summary: {e}")
     
     def _generate_labelid_report(self, total_samples: int):
         """Generate report for each labelId (specific relations)."""
         output_file = f"{self.mode}_labelid_report.txt"
-        with open(output_file, 'w', encoding='utf-8') as f:
-            f.write(f"{'='*80}\n")
-            f.write(f"LABEL ID STATISTICS (Specific Relations)\n")
-            f.write(f"{'='*80}\n\n")
-            
-            f.write("Each labelId corresponds to a specific chemical relation.\n")
-            f.write("This shows performance at the most granular level.\n\n")
-            
-            f.write(f"{'LabelID':<10} {'Relation':<25} {'Precision':<12} {'Recall':<12} {'F1':<12} {'Support':<10}\n")
-            f.write(f"{'-'*80}\n")
-            
-            # Sort by labelId
-            for label_id in sorted(self.labelid_metrics.keys()):
-                metric = self.labelid_metrics[label_id]
-                if label_id == -1:  # Skip error cases
-                    continue
-                    
-                relation_name = metric['relation_name']
-                f.write(f"{label_id:<10} {relation_name:<25} {metric['precision']:<12.4f} {metric['recall']:<12.4f} "
-                       f"{metric['f1']:<12.4f} {metric['support']:<10}\n")
-            
-            # Calculate overall labelId metrics
-            total_label_tp = sum(metric['tp'] for metric in self.labelid_metrics.values())
-            total_label_fp = sum(metric['fp'] for metric in self.labelid_metrics.values())
-            total_label_fn = sum(metric['fn'] for metric in self.labelid_metrics.values())
-            
-            if total_label_tp + total_label_fp > 0:
-                label_precision = total_label_tp / (total_label_tp + total_label_fp)
-            else:
-                label_precision = 0.0
-                
-            if total_label_tp + total_label_fn > 0:
-                label_recall = total_label_tp / (total_label_tp + total_label_fn)
-            else:
-                label_recall = 0.0
-                
-            if label_precision + label_recall > 0:
-                label_f1 = 2 * (label_precision * label_recall) / (label_precision + label_recall)
-            else:
-                label_f1 = 0.0
-            
-            f.write(f"\n{'='*80}\n")
-            f.write(f"OVERALL LABEL ID METRICS (Micro-averaged):\n")
-            f.write(f"Precision: {label_precision:.4f}\n")
-            f.write(f"Recall:    {label_recall:.4f}\n")
-            f.write(f"F1-Score:  {label_f1:.4f}\n")
+        print(f"[LABELID] Creating {output_file}...")
         
-        print(f"✓ Saved labelId report to {output_file}")
+        try:
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(f"{'='*80}\n")
+                f.write(f"LABEL ID STATISTICS (Specific Relations)\n")
+                f.write(f"{'='*80}\n\n")
+                
+                f.write("Each labelId corresponds to a specific chemical relation.\n")
+                f.write("This shows performance at the most granular level.\n\n")
+                
+                if hasattr(self, 'labelid_metrics') and self.labelid_metrics:
+                    f.write(f"{'LabelID':<10} {'Relation':<25} {'Precision':<12} {'Recall':<12} {'F1':<12} {'Support':<10}\n")
+                    f.write(f"{'-'*80}\n")
+                    
+                    # Sort by labelId
+                    for label_id in sorted(self.labelid_metrics.keys()):
+                        metric = self.labelid_metrics[label_id]
+                        if label_id == -1:  # Skip error cases
+                            continue
+                            
+                        relation_name = metric['relation_name']
+                        f.write(f"{label_id:<10} {relation_name:<25} {metric['precision']:<12.4f} {metric['recall']:<12.4f} "
+                               f"{metric['f1']:<12.4f} {metric['support']:<10}\n")
+                    
+                    # Calculate overall labelId metrics
+                    total_label_tp = sum(metric['tp'] for metric in self.labelid_metrics.values())
+                    total_label_fp = sum(metric['fp'] for metric in self.labelid_metrics.values())
+                    total_label_fn = sum(metric['fn'] for metric in self.labelid_metrics.values())
+                    
+                    if total_label_tp + total_label_fp > 0:
+                        label_precision = total_label_tp / (total_label_tp + total_label_fp)
+                    else:
+                        label_precision = 0.0
+                        
+                    if total_label_tp + total_label_fn > 0:
+                        label_recall = total_label_tp / (total_label_tp + total_label_fn)
+                    else:
+                        label_recall = 0.0
+                        
+                    if label_precision + label_recall > 0:
+                        label_f1 = 2 * (label_precision * label_recall) / (label_precision + label_recall)
+                    else:
+                        label_f1 = 0.0
+                    
+                    f.write(f"\n{'='*80}\n")
+                    f.write(f"OVERALL LABEL ID METRICS (Micro-averaged):\n")
+                    f.write(f"Precision: {label_precision:.4f}\n")
+                    f.write(f"Recall:    {label_recall:.4f}\n")
+                    f.write(f"F1-Score:  {label_f1:.4f}\n")
+                else:
+                    f.write("No labelId metrics available.\n")
+            
+            print(f"[LABELID] ✓ Saved labelId report to {output_file}")
+            
+        except Exception as e:
+            print(f"[LABELID] ✗ Failed to create labelId report: {e}")
     
     def _generate_csv_report(self):
         """Generate CSV report for spreadsheet analysis."""
         output_file = f"{self.mode}_results.csv"
-        with open(output_file, 'w', encoding='utf-8', newline='') as f:
-            writer = csv.writer(f)
-            
-            # Write header
-            writer.writerow([
-                'id', 'source_file', 'labelId', 'entity1', 'entity2', 
-                'predicted', 'actual', 'correct', 'confidence', 
-                'processing_time', 'text_preview'
-            ])
-            
-            # Write data
-            for result in self.results:
-                writer.writerow([
-                    result.get('id', ''),
-                    result.get('source_file', ''),
-                    result.get('labelId', ''),
-                    result.get('entity1', ''),
-                    result.get('entity2', ''),
-                    result.get('predicted', ''),
-                    result.get('actual', ''),
-                    result.get('correct_top', False),
-                    result.get('confidence', 0.0),
-                    result.get('processing_time', 0.0),
-                    result.get('text_preview', '')[:100]
-                ])
+        print(f"[CSV] Creating {output_file}...")
         
-        print(f"✓ Saved CSV report to {output_file}")
+        try:
+            with open(output_file, 'w', encoding='utf-8', newline='') as f:
+                writer = csv.writer(f)
+                
+                # Write header
+                writer.writerow([
+                    'id', 'source_file', 'labelId', 'entity1', 'entity2', 
+                    'predicted', 'actual', 'correct', 'confidence', 
+                    'processing_time', 'text_preview'
+                ])
+                
+                # Write data
+                for result in self.results:
+                    writer.writerow([
+                        result.get('id', ''),
+                        result.get('source_file', ''),
+                        result.get('labelId', ''),
+                        result.get('entity1', ''),
+                        result.get('entity2', ''),
+                        result.get('predicted', ''),
+                        result.get('actual', ''),
+                        result.get('correct_top', False),
+                        result.get('confidence', 0.0),
+                        result.get('processing_time', 0.0),
+                        result.get('text_preview', '')[:100]
+                    ])
+            
+            print(f"[CSV] ✓ Saved CSV report to {output_file}")
+            
+        except Exception as e:
+            print(f"[CSV] ✗ Failed to create CSV report: {e}")
 
 
 def main():
@@ -705,14 +812,20 @@ def main():
             print(f"  Processed: {successful} samples")
             print(f"  Correct: {correct}")
             print(f"  Top-level Accuracy: {accuracy:.1f}%")
-            
-            # Show labelId report location
-            print(f"\nREPORTS GENERATED:")
-            print(f"  - {evaluator.mode}_summary.txt (Top-level relations)")
-            print(f"  - {evaluator.mode}_labelid_report.txt (Per labelId statistics)")
-            print(f"  - {evaluator.mode}_results.csv (Detailed data)")
-            print(f"  - {evaluator.mode}_detailed_results.json (Complete results)")
         
+        # Check what files were created
+        print(f"\nFILES CHECK:")
+        import glob
+        report_files = glob.glob(f"{evaluator.mode}_*")
+        if report_files:
+            for file in sorted(report_files):
+                size = os.path.getsize(file) if os.path.exists(file) else 0
+                print(f"  ✓ {file} ({size} bytes)")
+        else:
+            print(f"  ✗ No report files found!")
+            
+        print(f"\nEND OF EVALUATION")
+            
     except Exception as e:
         print(f"\n✗ CRITICAL ERROR: {e}")
         print("\nTRACEBACK:")
