@@ -1,5 +1,5 @@
-# ./agents/candidate_agent.py
-from typing import Dict, Any
+# ./agents/candidate_agent.py - ENHANCED
+from typing import Dict, Any, List
 import re
 from agents.base_agent import BaseAgent
 from config.relations import rl
@@ -23,79 +23,83 @@ class CandidateAgent(BaseAgent):
         def truncate(text, max_len=200):
             return text[:max_len] + "..." if len(text) > max_len else text
         
-        # Get ALL 51 specific relations with their labelIds
-        all_relations = []
+        # Group relations by top-level for better organization
+        relations_by_category = {}
         for label_id, relation_name in rl.rd.items():
-            all_relations.append(f"{label_id}: {relation_name}")
+            top_level = rl.get_top(relation_name)
+            if top_level not in relations_by_category:
+                relations_by_category[top_level] = []
+            relations_by_category[top_level].append(f"{label_id}: {relation_name}")
         
-        # Take first 30 relations to avoid token overflow
-        relations_display = "\n".join(all_relations[:30])
+        # Format relations display by category
+        relations_display = ""
+        for category, relations in relations_by_category.items():
+            relations_display += f"\n{category}:\n"
+            # Show first 5 relations per category to avoid overflow
+            for rel in relations[:5]:
+                relations_display += f"  - {rel}\n"
+            if len(relations) > 5:
+                relations_display += f"  ... and {len(relations)-5} more\n"
         
         prompt = f"""
-        Based on ALL analyses below, select 3 candidate chemical relations between {state.entity1.entity} and {state.entity2.entity}:
-        
-        ORIGINAL TEXT: {state.input_text[:300]}
-        
-        ANALYSES FROM OTHER AGENTS:
-        1. PROPERTY ANALYSIS: {truncate(property_analysis)}
-        2. SYNTACTIC ANALYSIS: {truncate(syntactic_analysis)}
-        3. CONTEXT ANALYSIS: {truncate(context_analysis)}
-        4. MECHANISM ANALYSIS: {truncate(mechanism_analysis)}
-        
-        AVAILABLE SPECIFIC RELATIONS (first 30 of 51 total):
-        {relations_display}
-        
-        INSTRUCTIONS:
-        1. Output in NATURAL LANGUAGE LIST FORMAT (not JSON)
-        2. List exactly 3 candidate relations
-        3. For each candidate, provide:
-           - The relation name (Chinese ONLY, no English)
-           - The labelId number
-           - Confidence score (0.0-1.0)
-           - Evidence/reason from the analyses above
-        
-        OUTPUT FORMAT EXAMPLE:
-        CANDIDATE RELATIONS:
-        
-        1. 包含 (labelId: 1)
-           Confidence: 0.8
-           Evidence: Text shows entity1 contains entity2
-        
-        2. 反应生成 (labelId: 9)
-           Confidence: 0.7
-           Evidence: Mechanism analysis suggests product formation
-        
-        3. 元素组成 (labelId: 3)
-           Confidence: 0.6
-           Evidence: Property analysis shows compositional relationship
-        
-        IMPORTANT RULES:
-        - Use ONLY Chinese relation names from the list above
-        - NO English translations in parentheses
-        - Format exactly as shown above
-        - Return only the list, no additional text
-        """
+Based on ALL analyses below, suggest 3-5 candidate chemical relations between {state.entity1.entity} and {state.entity2.entity}:
+
+ORIGINAL TEXT: {state.input_text[:300]}
+
+ANALYSES FROM OTHER AGENTS:
+1. PROPERTY ANALYSIS: {truncate(property_analysis)}
+2. SYNTACTIC ANALYSIS: {truncate(syntactic_analysis)}
+3. CONTEXT ANALYSIS: {truncate(context_analysis)}
+4. MECHANISM ANALYSIS: {truncate(mechanism_analysis)}
+
+AVAILABLE RELATIONS (organized by category):{relations_display}
+
+KEY QUESTIONS TO CONSIDER:
+1. Does one contain the other? → Consider "包含"
+2. Are they reacting chemically? → Consider "反应与转化" category
+3. Are they mentioned together as co-occurring? → Consider "共同组成物" category  
+4. Is this about composition/structure? → Consider "组成与结构" category
+5. Is this about properties/characteristics? → Consider "属性" category
+
+INSTRUCTIONS:
+1. Output in NATURAL LANGUAGE LIST FORMAT (not JSON)
+2. List 3-5 candidate relations
+3. For each candidate, provide:
+   - The relation name (Chinese ONLY)
+   - The labelId number in parentheses: (labelId: X)
+   - Confidence score (0.0-1.0)
+   - Brief evidence from the analyses
+
+FOCUS ON THESE COMMON RELATIONS BASED ON YOUR ANALYSIS:
+- For displacement reactions (ion replacement): 置换反应 (labelId: 39)
+- For product formation: 反应生成 (labelId: 9)  
+- For common reactants: 共同反应物 (labelId: 19)
+- For containment: 包含 (labelId: 1)
+- For composition: 元素组成 (labelId: 3)
+
+Return only the list, no additional text.
+"""
         
         try:
             response = self.llm_client.generate_response(prompt, max_tokens=600)
             print(f"[CandidateAgent] Successfully generated candidate relations")
             
-            # Clean up the response to ensure correct format
+            # Clean up the response
             cleaned_response = self._clean_candidate_response(response)
             return cleaned_response
         
         except Exception as e:
             error_msg = f"""CANDIDATE RELATIONS:
 
-1. [ERROR: Candidate generation failed] (labelId: -1)
+1. ERROR: Candidate generation failed (labelId: -1)
    Confidence: 0.0
    Evidence: System error: {str(e)[:50]}
 
-2. [ERROR: Candidate generation failed] (labelId: -1)
+2. ERROR: Candidate generation failed (labelId: -1)
    Confidence: 0.0
    Evidence: System error: {str(e)[:50]}
 
-3. [ERROR: Candidate generation failed] (labelId: -1)
+3. ERROR: Candidate generation failed (labelId: -1)
    Confidence: 0.0
    Evidence: System error: {str(e)[:50]}"""
             
@@ -103,33 +107,39 @@ class CandidateAgent(BaseAgent):
     
     def _clean_candidate_response(self, response: str) -> str:
         """Clean up candidate response to ensure proper format"""
-        # Remove common English translations
-        english_translations = [
-            "(Contains)", "(Reaction Generation)", "(Component of Compound)",
-            "(Element Composition)", "(Property)", "(Reaction and Transformation)",
-            "(Common Component)", "(Others)", "(Structure and Composition)",
-            "(Attribute)", "(Mixture Component)", "(Intermediate)",
-            "(Derivative)", "(Reference)", "(Same Substance)"
-        ]
+        # Remove double parentheses
+        response = re.sub(r'\(\(labelId:', '(labelId:', response)
+        response = re.sub(r'\)\)', ')', response)
         
-        cleaned = response
-        for eng in english_translations:
-            cleaned = cleaned.replace(eng, "")
+        # Remove English text in parentheses
+        response = re.sub(r'\([A-Za-z\s]+\)\s*\(labelId:', r'(labelId:', response)
         
-        # Ensure proper format
-        lines = cleaned.split('\n')
-        formatted_lines = []
+        # Ensure proper numbering
+        lines = response.split('\n')
+        cleaned_lines = []
+        candidate_num = 1
         
         for line in lines:
-            # Fix labelId formatting
-            line = re.sub(r'labelId\s*:\s*(\d+)', r'(labelId: \1)', line)
-            # Ensure confidence format
-            line = re.sub(r'Confidence\s*:\s*(\d+\.?\d*)', r'Confidence: \1', line)
-            formatted_lines.append(line)
+            line = line.strip()
+            if not line:
+                continue
+            
+            # If line starts with a number or bullet, keep it
+            if re.match(r'^\d+\.', line) or re.match(r'^[-•*]', line):
+                # Renumber if needed
+                if re.match(r'^\d+\.', line):
+                    line = re.sub(r'^\d+\.', f'{candidate_num}.', line)
+                    candidate_num += 1
+                cleaned_lines.append(line)
+            elif line.lower().startswith('candidate'):
+                # Handle "Candidate X:" format
+                line = re.sub(r'^[Cc]andidate\s+\d+[:.]\s*', f'{candidate_num}. ', line)
+                candidate_num += 1
+                cleaned_lines.append(line)
         
-        return '\n'.join(formatted_lines)
+        return '\n'.join(cleaned_lines)
     
-    def extract_candidate_relations(self, response: str):
+    def extract_candidate_relations(self, response: str) -> List[str]:
         """Extract candidate relation names from response text"""
         candidates = []
         lines = response.split('\n')
@@ -143,4 +153,4 @@ class CandidateAgent(BaseAgent):
                 if not rel_name.startswith('[ERROR') and not rel_name.startswith('ERROR'):
                     candidates.append(rel_name)
         
-        return candidates[:3]  # Return max 3 candidates
+        return candidates[:5]

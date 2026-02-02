@@ -80,19 +80,26 @@ class MultiAgentOrchestrator:
                 state.agent_results['validator'] = result
                 print(f"[Orchestrator] validator completed")
                 
-                # Extract final results from validator (which returns parsed dict)
+                # EXTRACT FINAL RESULTS FROM VALIDATOR - UPDATED FOR HIERARCHICAL OUTPUT
                 if isinstance(result, dict):
-                    # Check for system status
-                    system_status = result.get('system_status', 'unknown')
-                    if system_status in ['degraded', 'failed']:
-                        print(f"[Orchestrator] WARNING: System status: {system_status}")
-                    
-                    # Extract results with error awareness
+                    # NEW: Get top_level from validator (not final_relation)
                     state.final_relation = result.get('top_level', 'ERROR: No top level')
                     state.specific_relation = result.get('final_relation', 'ERROR: No specific relation')
                     state.label_id = result.get('labelId', -1)
                     state.confidence = result.get('confidence', 0.0)
-                    state.system_status = system_status
+                    state.system_status = result.get('system_status', 'unknown')
+                    
+                    # Log the results
+                    print(f"[Orchestrator] Validator returned:")
+                    print(f"  - Top-level: {state.final_relation}")
+                    print(f"  - Specific: {state.specific_relation}")
+                    print(f"  - LabelId: {state.label_id}")
+                    print(f"  - Confidence: {state.confidence}")
+                    
+                    # Log system status
+                    system_status = result.get('system_status', 'unknown')
+                    if system_status in ['degraded', 'failed']:
+                        print(f"[Orchestrator] WARNING: System status: {system_status}")
                     
                     # Log agent issues if any
                     agent_issues = result.get('agent_issues', {})
@@ -121,14 +128,27 @@ class MultiAgentOrchestrator:
                     # Fallback extraction
                     candidates = self._extract_candidates_fallback(cand_result)
                 state.relation_candidates = candidates
+                print(f"[Orchestrator] Extracted {len(candidates)} candidate relations")
         
-        # Check if we have valid results
-        if (not hasattr(state, 'final_relation') or 
-            state.final_relation.startswith('ERROR') or 
-            state.final_relation == '未知关系' or
-            not state.final_relation):
-            
-            print("[Orchestrator] No valid results from agents, using fallback")
+        # Check if we have valid results - SIMPLIFIED LOGIC
+        has_valid_result = (
+            hasattr(state, 'final_relation') and 
+            state.final_relation and 
+            not state.final_relation.startswith('ERROR') and
+            hasattr(state, 'specific_relation') and
+            state.specific_relation and
+            not state.specific_relation.startswith('ERROR') and
+            hasattr(state, 'label_id') and
+            state.label_id != -1
+        )
+        
+        if not has_valid_result:
+            print(f"[Orchestrator] Invalid results detected:")
+            print(f"  final_relation: {getattr(state, 'final_relation', 'NOT SET')}")
+            print(f"  specific_relation: {getattr(state, 'specific_relation', 'NOT SET')}")
+            print(f"  label_id: {getattr(state, 'label_id', 'NOT SET')}")
+            print(f"  system_status: {getattr(state, 'system_status', 'NOT SET')}")
+            print("[Orchestrator] Using fallback processing")
             return self._fallback_process(state)
         
         print(f"[Orchestrator] Processing complete.")
@@ -136,6 +156,7 @@ class MultiAgentOrchestrator:
         print(f"[Orchestrator] Top-level: {state.final_relation}")
         print(f"[Orchestrator] Specific: {state.specific_relation}")
         print(f"[Orchestrator] LabelId: {state.label_id}")
+        print(f"[Orchestrator] Confidence: {state.confidence}")
         return state
     
     def _has_error_indicator(self, text: str) -> bool:
@@ -147,26 +168,52 @@ class MultiAgentOrchestrator:
         return any(indicator.lower() in text_lower for indicator in error_indicators)
     
     def _extract_candidates_fallback(self, text: str):
-        """Fallback candidate extraction"""
+        """Fallback candidate extraction - handles various formats"""
         candidates = []
         lines = text.split('\n')
         
         for line in lines:
-            # Match pattern: "X. 关系名" or "X. 关系名 (labelId: Y)"
-            match = re.search(r'\d+\.\s+([^\s(]+)(?:\s+\(labelId:\s*\d+\))?', line.strip())
+            line = line.strip()
+            if not line:
+                continue
+            
+            # Match patterns:
+            # 1. "1. 关系名 (labelId: X)"
+            # 2. "1. 关系名"
+            # 3. "关系名 (labelId: X)"
+            
+            # Remove leading numbers and dots
+            line_clean = re.sub(r'^\d+\.\s*', '', line)
+            
+            # Extract relation name (everything before " (labelId:" or end of line)
+            match = re.match(r'^([^(]+?)(?:\s*\(labelId:\s*\d+\))?', line_clean)
             if match:
-                rel_name = match.group(1)
-                # Skip error markers and numbers
-                if (not rel_name.startswith('[') and 
+                rel_name = match.group(1).strip()
+                
+                # Skip error markers and empty names
+                if (rel_name and 
+                    not rel_name.startswith('[') and 
                     not rel_name.startswith('ERROR') and
-                    not rel_name[0].isdigit()):
+                    not rel_name[0].isdigit() and
+                    len(rel_name) > 1):
+                    
                     candidates.append(rel_name)
         
         return candidates[:3]
     
     def _fallback_process(self, state):
-        """Fallback processing when agents don't work - with clear error indicators"""
-        print("[Orchestrator] Using ERROR fallback processing")
+        """Fallback processing when agents don't work - don't override good results"""
+        print("[Orchestrator] Using fallback processing")
+        
+        # Check if we already have some valid results from validator
+        if (hasattr(state, 'final_relation') and 
+            state.final_relation and 
+            not state.final_relation.startswith('ERROR') and
+            hasattr(state, 'label_id') and 
+            state.label_id != -1):
+            
+            print(f"[Orchestrator] Keeping existing results: {state.final_relation}")
+            return state
         
         try:
             prompt = f"""
@@ -176,42 +223,44 @@ class MultiAgentOrchestrator:
             
             Choose from: 包含, 组成与结构, 属性, 反应与转化, 共同组成物, 其他
             
-            Output JSON: {{
-                "labelId": -1,
-                "relation": "ERROR: Fallback relation",
-                "top_level": "ERROR",
-                "reason": "Multi-agent system failed, using fallback",
-                "system_status": "failed"
+            Output simple JSON: {{
+                "labelId": 9,
+                "relation": "反应生成",
+                "top_level": "反应与转化"
             }}
             """
             
-            response = self.llm_client.generate_response(prompt, max_tokens=200)
-            # Clean response
+            response = self.llm_client.generate_response(prompt, max_tokens=150)
             response = response.replace("```json", "").replace("```", "").strip()
             
-            try:
-                result = json.loads(response)
-                state.final_relation = result.get("top_level", "ERROR: Fallback")
-                state.specific_relation = result.get("relation", "ERROR: Fallback")
-                state.label_id = result.get("labelId", -1)
-                state.confidence = 0.1  # Low confidence for fallback
-                state.system_status = "failed"
-                state.relation_candidates = [state.final_relation]
-            except json.JSONDecodeError:
-                state.final_relation = "ERROR: JSON parse failed"
-                state.specific_relation = "ERROR: JSON parse failed"
+            # Simple JSON extraction
+            import re
+            label_match = re.search(r'"labelId"\s*:\s*(\d+)', response)
+            relation_match = re.search(r'"relation"\s*:\s*"([^"]+)"', response)
+            top_match = re.search(r'"top_level"\s*:\s*"([^"]+)"', response)
+            
+            if label_match and relation_match:
+                state.label_id = int(label_match.group(1))
+                state.specific_relation = relation_match.group(1)
+                state.final_relation = top_match.group(1) if top_match else "未知关系"
+                state.confidence = 0.3  # Low confidence for fallback
+                state.system_status = "fallback"
+                print(f"[Orchestrator] Fallback successful: {state.specific_relation}")
+            else:
+                state.final_relation = "ERROR: Fallback parse failed"
+                state.specific_relation = "ERROR: Fallback parse failed"
                 state.label_id = -1
                 state.confidence = 0.0
                 state.system_status = "failed"
-                state.relation_candidates = []
+                print(f"[Orchestrator] Fallback parse failed")
         
         except Exception as e:
-            print(f"[Orchestrator] Fallback also failed: {e}")
-            state.final_relation = "ERROR: System failure"
-            state.specific_relation = "ERROR: System failure"
-            state.label_id = -1
-            state.confidence = 0.0
-            state.system_status = "failed"
-            state.relation_candidates = []
+            print(f"[Orchestrator] Fallback failed: {e}")
+            if not hasattr(state, 'final_relation'):
+                state.final_relation = "ERROR: System failure"
+                state.specific_relation = "ERROR: System failure"
+                state.label_id = -1
+                state.confidence = 0.0
+                state.system_status = "failed"
         
         return state
