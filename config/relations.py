@@ -1,4 +1,4 @@
-# ./config/relations.py - ENHANCED VERSION
+# ./config/relations.py - UPDATED TO USE relations-des.txt
 from typing import List, Dict
 
 CHEMICAL_RELATIONS = [
@@ -6,8 +6,8 @@ CHEMICAL_RELATIONS = [
     "组成与结构",
     "属性",
     "反应与转化",
-    "共同组成物",
     "其他",
+    "共同组成物",
 ]
 
 levels = {
@@ -26,19 +26,37 @@ class RelationLevel:
         self.specific_to_id = {}  # specific relation -> labelId
         self.top_level_map = {}  # specific relation -> top level
         
-        with open("data/relations.txt", "r", encoding="utf-8") as f:
+        with open("data/relations-des.txt", "r", encoding="utf-8") as f:
             for line in f:
-                arr = line.strip().split("=")
-                if len(arr) != 3:
+                line = line.strip()
+                if not line:
                     continue
+                    
+                arr = line.split("=")
+                if len(arr) < 3:
+                    continue
+                    
                 label_id = int(arr[0])
                 relation_name = arr[1]
-                level = arr[2].split(".")[0]
                 
-                self.lookup[relation_name] = levels[level]
+                # Extract level from third part (e.g., "4.1，如果entity1...")
+                level_part = arr[2]
+                # Get the part before Chinese comma if exists
+                if '，' in level_part:
+                    level_code = level_part.split('，')[0]
+                else:
+                    level_code = level_part
+                
+                # Get top level (first part before dot)
+                top_level_code = level_code.split(".")[0]
+                top_level = levels.get(top_level_code, "其他")
+                
+                self.lookup[relation_name] = top_level
                 self.rd[label_id] = relation_name
                 self.specific_to_id[relation_name] = label_id
-                self.top_level_map[relation_name] = levels[level]
+                self.top_level_map[relation_name] = top_level
+        
+        print(f"[RelationLevel] Loaded {len(self.rd)} relations from relations-des.txt")
 
     def get_top(self, key: str) -> str:
         return self.lookup.get(key, "未知")
